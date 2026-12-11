@@ -4,10 +4,8 @@ import 'package:prelude_flutter_auth_sdk/prelude_flutter_auth_sdk.dart';
 
 /// Verifies the Dart-side plumbing of `signalsKeyOverride`.
 ///
-/// We assert at the `MethodChannel` boundary — the same payload
-/// the iOS and Android plugins decode in production — so the test
-/// catches a regression in either the constructor wiring or the
-/// `ClientConfig.toJson` mapping.
+/// Asserts at the `MethodChannel` boundary, the payload the iOS and
+/// Android plugins decode in production.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 

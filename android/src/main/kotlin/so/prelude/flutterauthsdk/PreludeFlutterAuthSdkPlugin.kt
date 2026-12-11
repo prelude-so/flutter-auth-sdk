@@ -3,15 +3,13 @@
 // Android plugin for the Flutter Auth SDK. Bridges the Dart
 // `PreludeAuthClient` API onto the native auth client.
 //
-// One Dart instance maps to one native client, looked up by the
-// per-instance handle string the Dart side stamps at construction.
-// Native clients are created lazily on first use and reused for
-// the lifetime of the handle so DPoP keys, refresh tokens, and
-// the access-token cache stay stable across calls.
+// One Dart instance maps to one native client, looked up by the `handle`
+// string the Dart side stamps at construction. Clients are created lazily
+// and reused so DPoP keys, refresh tokens, and the access-token cache stay
+// stable across calls.
 //
-// In-flight step-up challenges are cached on the native side
-// (see [ClientRegistry]), so the wire form sent across the channel
-// can omit the bearer challenge token.
+// In-flight step-up challenges are cached natively (see [ClientRegistry]),
+// so the bearer challenge token never crosses the channel.
 
 package so.prelude.flutterauthsdk
 
@@ -41,19 +39,14 @@ class PreludeFlutterAuthSdkPlugin :
     private lateinit var channel: MethodChannel
 
     /**
-     * Long-lived scope for async method dispatch. `SupervisorJob`
-     * so a failure in one call doesn't cascade across siblings;
-     * `Dispatchers.IO` because the SDK does blocking SharedPreferences
-     * + Keystore work on first use and the cooperative network round-
-     * trips downstream.
+     * Scope for async dispatch. `SupervisorJob` so one failure doesn't
+     * cascade; `Dispatchers.IO` for blocking SharedPreferences + Keystore work.
      */
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     /**
-     * `FlutterResult` callbacks must fire on the binary messenger's
-     * thread (main). Hopping back via a [Handler] avoids pulling in
-     * the `Dispatchers.Main` artifact for what is one trampoline per
-     * call.
+     * `FlutterResult` callbacks must fire on the main thread; a [Handler]
+     * avoids the `Dispatchers.Main` artifact.
      */
     private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -119,12 +112,8 @@ class PreludeFlutterAuthSdkPlugin :
             return
         }
 
-        // Resolve + dispatch run on `Dispatchers.IO`, not the main
-        // thread. `resolveClient` lazily provisions the native client
-        // on first use, which hits SharedPreferences (access-token
-        // cache hydration) and, on the very first call per process,
-        // the AndroidKeystore probe. Doing that work here would
-        // block the Flutter messenger thread.
+        // Off the main thread: `resolveClient` hydrates SharedPreferences and
+        // probes AndroidKeystore, which would block the Flutter messenger thread.
         scope.launch {
             try {
                 val client = registry.resolveClient(context, handle, configRaw)
@@ -133,10 +122,7 @@ class PreludeFlutterAuthSdkPlugin :
                     result,
                 )
             } catch (e: CancellationException) {
-                // Structured-concurrency cancellation must propagate
-                // as-is. The Result is left without a reply only when
-                // the engine is being torn down (scope cancel on
-                // detach), at which point the channel is gone too.
+                // Left without a reply only on engine teardown, when the channel is gone too.
                 throw e
             } catch (e: Throwable) {
                 deliverError(e, result)

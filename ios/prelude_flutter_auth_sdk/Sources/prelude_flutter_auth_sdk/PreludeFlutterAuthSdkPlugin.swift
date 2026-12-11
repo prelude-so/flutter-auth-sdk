@@ -3,15 +3,14 @@
 // iOS plugin for the Flutter Auth SDK. Bridges the Dart
 // `PreludeAuthClient` API onto the native auth client.
 //
-// One Dart instance maps to one native client, looked up by the
-// per-instance handle string the Dart side stamps at construction.
-// Native clients are created lazily on first use and reused for
-// the lifetime of the handle so DPoP keys, refresh tokens, and
-// the access-token cache stay stable across calls.
+// One Dart instance maps to one native client, looked up by the `handle`
+// string the Dart side stamps at construction. Clients are created lazily
+// and reused so DPoP keys, refresh tokens, and the access-token cache stay
+// stable across calls.
 //
-// In-flight step-up challenges are cached on the native side,
-// keyed by (handle, challengeID), so the wire form sent across
-// the channel can omit the bearer challenge token.
+// In-flight step-up challenges are cached natively, keyed by
+// (handle, challengeID), so the bearer challenge token never crosses
+// the channel.
 
 import Flutter
 import UIKit
@@ -23,20 +22,15 @@ public class PreludeFlutterAuthSdkPlugin: NSObject, FlutterPlugin {
     private var registry: [String: PreludeAuthClient] = [:]
 
     /// Per-handle in-flight step-up challenges, keyed by
-    /// (handle, challengeID). Filled by ``requestStepUp`` /
-    /// ``submitStepUpOTP`` when a challenge advances; read by
-    /// ``sendStepUpOTP`` to resolve the cached token; cleared on
-    /// flow completion, on non-OTP errors, and on ``dispose``.
-    /// The Dart-side `StepUpChallenge` carries only public
-    /// metadata; the wire form maps back to the cached value
-    /// here so the challenge JWT never leaves the iOS process.
+    /// (handle, challengeID). Cleared on flow completion, on non-OTP
+    /// errors, and on ``dispose``. The Dart-side `StepUpChallenge`
+    /// carries only public metadata, so the challenge JWT never leaves
+    /// the iOS process.
     private var challenges: [String: [String: StepUpChallenge]] = [:]
 
     /// Per-handle in-flight OAuth login context, one slot per handle.
-    /// Filled by ``initiateOAuthLogin`` with the authorize step's PKCE
-    /// verifier; read by ``finalizeOAuthLogin`` to redeem the callback;
-    /// evicted on finalize, on ``dispose``, and superseded by a later
-    /// initiate. Held here so the verifier never crosses the channel.
+    /// Evicted on finalize and ``dispose``, superseded by a later
+    /// initiate. Holds the PKCE verifier so it never crosses the channel.
     private var oauthContexts: [String: OAuthLoginContext] = [:]
 
     /// One cached OAuth email-link challenge plus the id minted for
@@ -48,19 +42,13 @@ public class PreludeFlutterAuthSdkPlugin: NSObject, FlutterPlugin {
     }
 
     /// Per-handle in-flight OAuth email-link challenge, one slot per
-    /// handle. Filled when ``loginWithOAuth`` / ``finalizeOAuthLogin``
-    /// yield `.otpRequired`; read by ``checkOAuthEmailOTP`` to resolve
-    /// the verification token; superseded by a later attempt and
-    /// cleared on completion, on non-OTP errors, and on ``dispose``.
-    /// The Dart-side ``OAuthEmailChallenge`` carries only the minted
-    /// id, so the verification token never leaves the iOS process.
+    /// handle. Superseded by a later attempt; cleared on completion, on
+    /// non-OTP errors, and on ``dispose``. The Dart side holds only the
+    /// minted id, so the verification token never leaves the iOS process.
     private var oauthEmailChallenges: [String: CachedOAuthEmailChallenge] = [:]
 
-    /// Single serial queue covering ``registry``, ``challenges``,
-    /// ``oauthContexts``, and ``oauthEmailChallenges``. Their
-    /// lifetimes are coupled — disposing a handle should evict all
-    /// four in lockstep — so a shared queue keeps that invariant
-    /// cheap to express.
+    /// One queue covers ``registry``, ``challenges``, ``oauthContexts``, and
+    /// ``oauthEmailChallenges``: disposing a handle evicts all four in lockstep.
     private let registryQueue = DispatchQueue(
         label: "so.prelude.flutterauthsdk.registry"
     )
@@ -74,16 +62,14 @@ public class PreludeFlutterAuthSdkPlugin: NSObject, FlutterPlugin {
         registrar.addMethodCallDelegate(instance, channel: channel)
     }
 
-    /// Methods routed through ``dispatch(call:args:client:)``.
-    /// Listed up front so unknown method names short-circuit with
-    /// `FlutterMethodNotImplemented` *before* we provision a
-    /// native client (DPoP key + Keychain hits are not free, and
-    /// a typo doesn't deserve them).
+    /// Methods routed through ``dispatch(call:args:client:)``. Unknown names
+    /// short-circuit with `FlutterMethodNotImplemented` before a native
+    /// client (DPoP key + Keychain) is provisioned.
     private static let asyncMethods: Set<String> = [
         "startOTPLogin", "resendOTP", "checkOTP",
         "loginWithPassword", "migrate", "passwordCompliancy", "changePassword", "canChangePassword",
         "loginWithOAuth", "initiateOAuthLogin", "finalizeOAuthLogin", "checkOAuthEmailOTP",
-        "refresh", "logout", "invalidateSession",
+        "refresh", "logout", "invalidateSession", "resetDeviceKey",
         "listSessions", "revokeSessions",
         "requestStepUp", "sendStepUpOTP", "submitStepUpOTP",
         "getActiveStepUp", "continueStepUpWithPasskey",
@@ -125,12 +111,8 @@ public class PreludeFlutterAuthSdkPlugin: NSObject, FlutterPlugin {
             return
         }
 
-        // Resolve + dispatch run on the cooperative pool, not the
-        // platform thread. `resolveClient` lazily provisions the
-        // native client on first use, which hits Keychain and, on
-        // the first call per process, the Secure Enclave probe.
-        // Doing that work here would block the Flutter messenger
-        // thread.
+        // Off the platform thread: `resolveClient` hits Keychain and the
+        // Secure Enclave probe, which would block the Flutter messenger thread.
         Task {
             do {
                 let client = try resolveClient(handle: handle, configRaw: configRaw)
@@ -149,14 +131,9 @@ public class PreludeFlutterAuthSdkPlugin: NSObject, FlutterPlugin {
 
     /// Forward `value` to `result` on the platform (main) thread.
     ///
-    /// `FlutterResult` callbacks must fire on the binary
-    /// messenger's thread, which is the main thread for the
-    /// default Flutter engine. `Task { ... }` resumes on Swift's
-    /// global executor, so anything called from a Task
-    /// continuation has to hop back. Synchronous call sites in
-    /// ``handle(_:result:)`` skip this — they are already on
-    /// main — to avoid round-tripping a sentinel through the
-    /// runloop for free.
+    /// `FlutterResult` callbacks must fire on the main thread, but a
+    /// `Task` continuation resumes on Swift's global executor, so it
+    /// must hop back. Synchronous call sites are already on main.
     private static func deliver(_ value: Any?, to result: @escaping FlutterResult) {
         if Thread.isMainThread {
             result(value)
@@ -171,31 +148,17 @@ public class PreludeFlutterAuthSdkPlugin: NSObject, FlutterPlugin {
         handle: String,
         configRaw: [String: Any]
     ) throws -> PreludeAuthClient {
-        // Lookup-or-create runs inside the same `registryQueue.sync`
-        // block on purpose: a split read-then-write would let two
-        // callers for the same handle both miss the cache, both run
-        // `PreludeAuthClient.init` (which provisions DPoP key
-        // state via Keychain), and the second writer would win —
-        // leaving the loser's keychain footprint with no Dart-side
-        // reference to dispose it. Construction is on the order of
-        // milliseconds and runs at most once per handle for the
-        // process lifetime, so holding the serial queue across it
-        // is cheap insurance. `DispatchQueue.sync` is `rethrows`,
-        // so a throwing init still surfaces correctly to the caller.
-        // Decode + dispatcher creation outside the lock — both are
-        // pure functions of the call args, hold no Pod state, and
-        // don't depend on `registry`. Keeps the locked section
-        // small and side-steps closure-inference fragility around
-        // the protocol-typed `signalsDispatcher` parameter.
+        // Lookup-or-create runs inside one `registryQueue.sync` block on
+        // purpose: a split read-then-write would let two callers for the same
+        // handle both run `PreludeAuthClient.init`, leaving the loser's
+        // Keychain footprint with no reference to dispose it.
+        // Decode + dispatcher creation stay outside the lock (pure functions
+        // of the call args).
         let config = try ClientConfig(decoding: configRaw)
-        let signalsKey = resolveSignalsSDKKey(
-            keyOverride: config.signalsKeyOverride
-        )
-        // Adapter no-ops when the key is nil, so we always pass
-        // it through. Hides the manifest / override choice from
-        // the auth client.
+        // A nil override makes the adapter read `PreludeSDKKey`
+        // from Info.plist.
         let dispatcher: PreludeSignalsDispatcher =
-            FlutterPreludeSignalsAdapter(sdkKey: signalsKey)
+            PreludeSignalsAdapter(sdkKey: config.signalsKeyOverride)
         return try registryQueue.sync { () throws -> PreludeAuthClient in
             if let existing = registry[handle] {
                 return existing
@@ -262,9 +225,8 @@ public class PreludeFlutterAuthSdkPlugin: NSObject, FlutterPlugin {
 
     /// Resolve a Dart-side challengeID back to the cached
     /// `StepUpChallenge`. Throws ``PreludeAuthError/invalidChallengeToken``
-    /// when the challenge is unknown or has expired locally — both
-    /// recover via ``requestStepUp(scope:)`` so the consumer
-    /// handles a single error path.
+    /// when unknown or expired locally; both recover via
+    /// ``requestStepUp(scope:)``.
     private func lookupChallenge(
         handle: String,
         challengeID: String
@@ -351,17 +313,12 @@ public class PreludeFlutterAuthSdkPlugin: NSObject, FlutterPlugin {
 
     // MARK: - OAuth email-link challenge cache
 
-    /// Cache `challenge` under a freshly minted id and return it. The
-    /// challenge has no server-side id of its own, so we mint one;
-    /// the Dart side echoes it back on ``checkOAuthEmailOTP``. A new
-    /// attempt supersedes any unredeemed earlier one — only one
-    /// challenge is ever in flight per handle.
+    /// Cache `challenge` under a freshly minted id (it has no server-side
+    /// id) and return it; the Dart side echoes it on ``checkOAuthEmailOTP``.
+    /// A new attempt supersedes any unredeemed earlier one.
     ///
     /// Throws ``PreludeAuthError/invalidChallengeToken`` when `handle`
-    /// was disposed mid-flow: the entry can't be cached, so returning
-    /// its id would hand back a value that
-    /// ``lookupOAuthEmailChallenge(handle:challengeID:)`` could never
-    /// resolve.
+    /// was disposed mid-flow, since the returned id could never resolve.
     private func cacheOAuthEmailChallenge(
         handle: String,
         challenge: OAuthEmailChallenge
@@ -435,14 +392,7 @@ public class PreludeFlutterAuthSdkPlugin: NSObject, FlutterPlugin {
 
     // MARK: - Method dispatch
 
-    /// Route a single call to the matching `PreludeAuthClient`
-    /// async method, encode the result back to a Dart-friendly
-    /// dictionary, and surface any throw as a `PreludeAuthError`
-    /// for the outer error mapper to translate.
-    ///
-    /// `handle` is threaded through explicitly because the
-    /// step-up cache helpers are keyed on it; without an explicit
-    /// parameter, naming a local `handle` here would shadow into
+    /// `handle` is threaded explicitly: a local `handle` would shadow
     /// `self.handle` (the `FlutterPlugin` method).
     private func dispatch(
         call: FlutterMethodCall,
@@ -540,6 +490,9 @@ public class PreludeFlutterAuthSdkPlugin: NSObject, FlutterPlugin {
             return nil
         case "invalidateSession":
             try await client.invalidateSession()
+            return nil
+        case "resetDeviceKey":
+            try await client.resetDeviceKey()
             return nil
 
         // Manage sessions ----------------------------------------
@@ -661,15 +614,8 @@ public class PreludeFlutterAuthSdkPlugin: NSObject, FlutterPlugin {
             return Int(date.timeIntervalSince1970)
 
         default:
-            // Should be unreachable: ``handle(_:result:)`` filters
-            // unknown methods against ``asyncMethods`` before
-            // reaching us. If you're adding a new method, also add
-            // it to the allowlist *and* a switch case here.
-            //
-            // Surface as `bad_request` rather than `fatalError`
-            // so the next person who adds to ``asyncMethods`` but
-            // forgets to wire the dispatch arm gets a visible Dart
-            // error instead of an app crash.
+            // Unreachable unless a method is in ``asyncMethods`` without a case
+            // here; `bad_request` rather than `fatalError` avoids an app crash.
             throw decodeError("dispatch: unhandled method `\(call.method)`")
         }
     }
@@ -719,22 +665,6 @@ private struct ClientConfig {
             self.signalsKeyOverride = nil
         }
     }
-}
-
-/// Resolve the Prelude signals SDK key for this process.
-///
-/// Precedence: Dart-supplied overrideKey > `Info.plist` `PreludeSDKKey`.
-/// Empty strings are treated as "not configured" so accidentally
-/// shipping an empty plist entry doesn't construct a half-wired
-/// dispatcher. Returning `nil` here is a supported no-op — signals
-/// just don't dispatch and `dispatch_id` is omitted from login
-/// bodies.
-private func resolveSignalsSDKKey(keyOverride: String?) -> String? {
-    if let keyOverride, !keyOverride.isEmpty { return keyOverride }
-    let plistValue = Bundle.main.object(
-        forInfoDictionaryKey: "PreludeSDKKey"
-    ) as? String
-    return (plistValue?.isEmpty == false) ? plistValue : nil
 }
 
 private func decodeStartOTPLoginOptions(_ raw: Any?) throws -> StartOTPLoginOptions {
@@ -844,13 +774,8 @@ private func decodeLoginWithPasswordOptions(_ raw: Any?) throws -> LoginWithPass
     else {
         throw decodeError("LoginWithPasswordOptions: malformed payload")
     }
-    // `password:` is a plain `String` here on purpose:
-    // `LoginWithPasswordOptions.init(emailAddress:password:)` takes
-    // `String` and wraps internally with `RedactedString`. The
-    // sibling `changePassword` bridge wraps explicitly because that
-    // method's signature is `func changePassword(_ : RedactedString)`
-    // with no String overload — the two paths diverge at the iOS
-    // SDK API, not here.
+    // `password:` is a plain `String` on purpose: the initializer wraps it in
+    // `RedactedString` itself (unlike `changePassword`, which takes one).
     return LoginWithPasswordOptions(emailAddress: email, password: password)
 }
 
@@ -1001,10 +926,8 @@ private enum Codec {
 
 // MARK: - ISO 8601 normalization
 
-/// `ISO8601DateFormatter` is the canonical Foundation formatter; we
-/// instantiate two variants because the server can emit timestamps
-/// with or without fractional seconds and a single formatter only
-/// accepts one shape at a time.
+/// Two formatters: the server can emit timestamps with or without
+/// fractional seconds, and one formatter accepts only one shape.
 private let iso8601WithFraction: ISO8601DateFormatter = {
     let f = ISO8601DateFormatter()
     f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
@@ -1018,11 +941,8 @@ private let iso8601Plain: ISO8601DateFormatter = {
 }()
 
 private extension String {
-    /// Defensive ISO 8601 normalization. Parses with either fractional
-    /// or plain ISO 8601 and re-emits in canonical fractional form.
-    /// Falls back to `self` when parsing fails so a malformed
-    /// timestamp surfaces as a structured `ArgumentError` on the
-    /// Dart side instead of being silently rewritten here.
+    /// Re-emits fractional or plain ISO 8601 in canonical fractional form.
+    /// Falls back to `self` on parse failure so Dart raises an `ArgumentError`.
     var isoString: String {
         if let d = iso8601WithFraction.date(from: self) {
             return iso8601WithFraction.string(from: d)
@@ -1068,11 +988,9 @@ private func toFlutterError(_ error: Error) -> FlutterError {
     )
 }
 
-/// Match Dart's `PreludeAuthException.fromPlatformException`
-/// switch arm-for-arm so the typed Dart exceptions hydrate
-/// correctly. `generic(code:message:)` round-trips its server
-/// code as the FlutterError code so unknown codes still get
-/// surfaced to consumers.
+/// Uses the codes of Dart's `PreludeAuthException.fromPlatformException`.
+/// iOS has no `crypto_failure`: a Keychain error arrives as `generic`.
+/// `generic(code:message:)` keeps its server code as the FlutterError code.
 private func mapSessionError(_ error: PreludeAuthError) -> FlutterError {
     switch error {
     case .badRequest(let m):
@@ -1087,6 +1005,8 @@ private func mapSessionError(_ error: PreludeAuthError) -> FlutterError {
         return FlutterError(code: "missing_challenge_token", message: m, details: nil)
     case .invalidChallengeToken(let m):
         return FlutterError(code: "invalid_challenge_token", message: m, details: nil)
+    case .invalidDeviceProof(let m):
+        return FlutterError(code: "invalid_device_proof", message: m, details: nil)
     case .expiredChallengeToken(let m):
         return FlutterError(code: "expired_challenge_token", message: m, details: nil)
     case .tokenReused(let m):
@@ -1125,6 +1045,16 @@ private func mapSessionError(_ error: PreludeAuthError) -> FlutterError {
         return FlutterError(code: "passkey_step_unavailable", message: m, details: nil)
     case .passkeyNotSupported(let m):
         return FlutterError(code: "passkey_not_supported", message: m, details: nil)
+    // The plugin has no idle lock API yet, so these cannot occur;
+    // Dart surfaces them through the generic catch-all.
+    case .sessionLocked(let m):
+        return FlutterError(code: "session_locked", message: m, details: nil)
+    case .lockUnavailable(let m):
+        return FlutterError(code: "lock_unavailable", message: m, details: nil)
+    case .invalidPasscode(let m):
+        return FlutterError(code: "invalid_passcode", message: m, details: nil)
+    case .lockedOut(let m):
+        return FlutterError(code: "locked_out", message: m, details: nil)
     case .network(let underlying):
         return FlutterError(
             code: "network",

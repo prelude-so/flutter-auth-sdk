@@ -1,43 +1,14 @@
 package so.prelude.flutterauthsdk
 
 import android.content.Context
-import android.content.pm.PackageManager
 import so.prelude.android.auth.OAuthEmailChallenge
 import so.prelude.android.auth.OAuthLoginContext
 import so.prelude.android.auth.PreludeAuthClient
 import so.prelude.android.auth.PreludeAuthError
 import so.prelude.android.auth.PreludeStepUpChallenge
 import so.prelude.android.auth.PreludeStepUpStatus
+import so.prelude.android.auth.signals.PreludeSignalsAdapter
 import java.util.UUID
-
-/**
- * `AndroidManifest.xml` meta-data key the SDK reads for the
- * platform's Prelude signals SDK key. Symmetric with the iOS
- * plugin's `Info.plist` `PreludeSDKKey` lookup.
- */
-private const val MANIFEST_SDK_KEY = "so.prelude.sdk_key"
-
-/**
- * Resolve the Prelude signals SDK key for this app.
- *
- * Precedence: Dart-supplied override > manifest meta-data. Empty
- * strings are treated as absent so an unconfigured manifest entry
- * doesn't construct a half-wired dispatcher. Returning `null` is
- * a supported no-op — signals just don't dispatch and `dispatch_id`
- * is omitted from login bodies.
- */
-internal fun resolveSignalsSDKKey(context: Context, override: String?): String? {
-    if (!override.isNullOrBlank()) return override
-    return try {
-        val info = context.packageManager.getApplicationInfo(
-            context.packageName,
-            PackageManager.GET_META_DATA,
-        )
-        info.metaData?.getString(MANIFEST_SDK_KEY)?.takeIf { it.isNotBlank() }
-    } catch (_: PackageManager.NameNotFoundException) {
-        null
-    }
-}
 
 /**
  * Per-handle native client cache plus per-handle in-flight step-up
@@ -93,11 +64,8 @@ internal class ClientRegistry {
         synchronized(lock) {
             clients[handle]?.let { return@synchronized it }
             val config = ClientConfig.decode(configRaw)
-            val signalsKey = resolveSignalsSDKKey(context, config.signalsKeyOverride)
-            // Adapter no-ops when `sdkKey` is null, so we always
-            // pass it in. Hides the manifest / override decision
-            // from the auth client.
-            val dispatcher = PreludeSignalsAdapter(context, signalsKey)
+            // A null override makes the adapter read the manifest key.
+            val dispatcher = PreludeSignalsAdapter(context, config.signalsKeyOverride)
             val client = PreludeAuthClient(
                 context = context,
                 baseUrl = config.baseUrl,

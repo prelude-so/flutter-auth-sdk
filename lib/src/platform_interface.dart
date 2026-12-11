@@ -19,12 +19,8 @@ import 'types/user.dart';
 /// mock by assigning to [instance]; `verifyToken` keeps rogue
 /// subclasses out.
 ///
-/// Every method takes the calling client's `handle` (a UUID
-/// minted by the Dart constructor) plus its config snapshot. The
-/// native plugin lazily creates a `PreludeAuthClient` per
-/// handle on first call and reuses it across subsequent calls —
-/// so DPoP keys, refresh tokens, and the access-token cache stay
-/// stable for the lifetime of the Dart instance.
+/// Every method takes the calling client's `handle` plus its config
+/// snapshot; the native plugin keeps one client per handle.
 abstract class PreludeAuthClientPlatform extends PlatformInterface {
   PreludeAuthClientPlatform() : super(token: _token);
 
@@ -88,10 +84,8 @@ abstract class PreludeAuthClientPlatform extends PlatformInterface {
     required ClientConfig config,
   });
 
-  // Note: there is intentionally no `validatePassword` on the
-  // platform interface. Classification is pure and runs in Dart
-  // via [PreludeAuthClient.validate]; the only thing platforms
-  // need to surface is the rules ([passwordCompliancy]).
+  // No `validatePassword` here: classification runs in Dart via
+  // [PreludeAuthClient.validate].
 
   Future<void> changePassword({
     required String handle,
@@ -155,6 +149,11 @@ abstract class PreludeAuthClientPlatform extends PlatformInterface {
   Future<void> logout({required String handle, required ClientConfig config});
 
   Future<void> invalidateSession({
+    required String handle,
+    required ClientConfig config,
+  });
+
+  Future<void> resetDeviceKey({
     required String handle,
     required ClientConfig config,
   });
@@ -269,10 +268,8 @@ abstract class PreludeAuthClientPlatform extends PlatformInterface {
   });
 }
 
-/// Snapshot of the [PreludeAuthClient] constructor args. Sent
-/// alongside every call so the native plugin can lazily construct
-/// the underlying client on first use without an explicit init
-/// step.
+/// Snapshot of the [PreludeAuthClient] constructor args, sent with every
+/// call so the native plugin can construct the client on first use.
 class ClientConfig {
   const ClientConfig({
     required this.endpoint,
@@ -290,8 +287,6 @@ class ClientConfig {
   /// Optional Prelude signals SDK key. When non-null, the native
   /// plugin uses this in place of the platform-manifest entry
   /// (`PreludeSDKKey` on iOS, `so.prelude.sdk_key` on Android).
-  /// Null is the common case — keys belong in the manifest so
-  /// they don't leak across platform bundles.
   final String? signalsKeyOverride;
 
   Map<String, Object?> toJson() => {

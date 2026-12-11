@@ -51,6 +51,8 @@ private fun mapSessionError(error: PreludeAuthError): FlutterErrorPayload =
             FlutterErrorPayload("missing_challenge_token", error.message.orEmpty())
         is PreludeAuthError.InvalidChallengeToken ->
             FlutterErrorPayload("invalid_challenge_token", error.message.orEmpty())
+        is PreludeAuthError.InvalidDeviceProof ->
+            FlutterErrorPayload("invalid_device_proof", error.message.orEmpty())
         is PreludeAuthError.ExpiredChallengeToken ->
             FlutterErrorPayload("expired_challenge_token", error.message.orEmpty())
         is PreludeAuthError.TokenReused ->
@@ -91,11 +93,19 @@ private fun mapSessionError(error: PreludeAuthError): FlutterErrorPayload =
             FlutterErrorPayload("passkey_already_registered", error.message.orEmpty())
         is PreludeAuthError.Conflict ->
             FlutterErrorPayload("conflict", error.message.orEmpty())
+        // The plugin has no idle lock API yet, so these cannot occur;
+        // Dart surfaces them through the generic catch-all.
+        is PreludeAuthError.SessionLocked ->
+            FlutterErrorPayload("session_locked", error.message.orEmpty())
+        is PreludeAuthError.LockUnavailable ->
+            FlutterErrorPayload("lock_unavailable", error.message.orEmpty())
+        is PreludeAuthError.InvalidPasscode ->
+            FlutterErrorPayload("invalid_passcode", error.message.orEmpty())
+        is PreludeAuthError.LockedOut ->
+            FlutterErrorPayload("locked_out", error.message.orEmpty())
         is PreludeAuthError.Network ->
             FlutterErrorPayload("network", error.cause?.message ?: error.message.orEmpty())
-        // Dart doesn't model this natively; surface through the
-        // generic catch-all with a stable code so consumers can
-        // still branch on it when needed.
+        // Dart decodes it as CryptoFailureException.
         is PreludeAuthError.CryptoFailure ->
             FlutterErrorPayload("crypto_failure", error.cause?.message ?: error.message.orEmpty())
         is PreludeAuthError.Generic ->

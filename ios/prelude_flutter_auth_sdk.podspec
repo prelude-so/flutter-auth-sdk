@@ -245,7 +245,7 @@ end
 
 Pod::Spec.new do |s|
   s.name             = 'prelude_flutter_auth_sdk'
-  s.version          = '0.7.0'
+  s.version          = '0.8.0'
   s.summary          = 'Prelude Flutter Auth SDK.'
   s.description      = <<-DESC
 Flutter plugin that bridges Prelude Auth to Flutter applications by
@@ -267,8 +267,8 @@ wrapping the native iOS PreludeAuth and Android auth SDKs.
 
   # To build against a local checkout:
   #   PRELUDE_AUTH_SDK_LOCAL_PATH=<path to apple/PreludeAuth> pod install
-  apple_auth_sdk_version = '0.7.0'
-  apple_sdk_version      = '0.5.1'
+  apple_auth_sdk_version = '0.10.1'
+  apple_sdk_version      = '0.6.1'
   vendor_dir = File.join(__dir__, 'sdk')
 
   PreludeVendor.vendor_swift_sources(
@@ -320,16 +320,8 @@ wrapping the native iOS PreludeAuth and Android auth SDKs.
     'sdk/Prelude/**/*.swift',
   ]
 
-  # Upstream `PreludeSignalsAdapter.swift` ships with `import
-  # Prelude` because apple-auth-sdk consumes apple-sdk as a
-  # separate SwiftPM module. Under CocoaPods we vendor both
-  # source trees into the same pod module, so the import won't
-  # resolve. The plugin layer ships its own bridge adapter
-  # (`FlutterPreludeSignalsAdapter.swift`) — no `import` needed,
-  # types are already in scope.
   s.exclude_files = [
     '**/*.xcprivacy',
-    'sdk/PreludeAuth/Signals/PreludeSignalsAdapter.swift',
   ]
 
   s.pod_target_xcconfig = {

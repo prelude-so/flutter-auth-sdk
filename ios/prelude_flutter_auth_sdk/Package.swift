@@ -1,10 +1,7 @@
 // swift-tools-version: 5.9
 //
-// Manifest for the iOS plugin shell of the Flutter Auth SDK.
-// Used by Xcode in Swift-Package-Manager mode; the production
-// build path is CocoaPods, configured by
-// `prelude_flutter_auth_sdk.podspec`. The native PreludeAuth
-// dependency is brought in by the podspec at install time.
+// Used by Xcode in SPM mode; the production build is CocoaPods
+// (`prelude_flutter_auth_sdk.podspec`), which brings in PreludeAuth.
 
 import PackageDescription
 

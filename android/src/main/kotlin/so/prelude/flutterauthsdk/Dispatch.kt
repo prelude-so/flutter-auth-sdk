@@ -29,6 +29,7 @@ import so.prelude.android.auth.registerPasskey
 import so.prelude.android.auth.renamePasskey
 import so.prelude.android.auth.requestStepUp
 import so.prelude.android.auth.resendOTP
+import so.prelude.android.auth.resetDeviceKey
 import so.prelude.android.auth.revokeSessions
 import so.prelude.android.auth.sendStepUpOTP
 import so.prelude.android.auth.social.loginWithOAuth
@@ -42,7 +43,7 @@ internal val ASYNC_METHODS: Set<String> = setOf(
     "startOTPLogin", "resendOTP", "checkOTP",
     "loginWithPassword", "migrate", "passwordCompliancy", "changePassword", "canChangePassword",
     "loginWithOAuth", "initiateOAuthLogin", "finalizeOAuthLogin", "checkOAuthEmailOTP",
-    "refresh", "logout", "invalidateSession",
+    "refresh", "logout", "invalidateSession", "resetDeviceKey",
     "listSessions", "revokeSessions",
     "requestStepUp", "sendStepUpOTP", "submitStepUpOTP",
     "getActiveStepUp", "continueStepUpWithPasskey",
@@ -52,12 +53,6 @@ internal val ASYNC_METHODS: Set<String> = setOf(
     "getAccessToken", "getAccessTokenExpiresAt",
 )
 
-/**
- * Route a single call to the matching `PreludeAuthClient`
- * suspend function, encode the result back to a Dart-friendly map,
- * and surface any throw as a `PreludeAuthError` for the outer
- * error mapper to translate.
- */
 internal suspend fun dispatch(
     call: MethodCall,
     args: Map<*, *>,
@@ -135,6 +130,10 @@ internal suspend fun dispatch(
         client.invalidateCache()
         null
     }
+    "resetDeviceKey" -> {
+        client.resetDeviceKey()
+        null
+    }
 
     // Manage sessions -----------------------------------------
     "listSessions" -> Codec.encodeListSessions(
@@ -207,10 +206,9 @@ internal suspend fun dispatch(
 
 /**
  * The Credential Manager presents a system sheet, so it needs the
- * hosting Activity — the application context the rest of the bridge
- * uses can't launch UI. Resolved through a supplier, and re-read here
- * rather than snapshotted at dispatch entry, so a call that overlaps
- * an attach doesn't fail on a value read moments too early.
+ * hosting Activity, not the application context. Re-read here rather
+ * than snapshotted at dispatch entry, so a call overlapping an attach
+ * doesn't fail on a stale value.
  */
 private fun requireActivity(activity: () -> Activity?, method: String): Activity {
     val host = activity()

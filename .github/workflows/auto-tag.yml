@@ -61,6 +61,6 @@ jobs:
               owner: context.repo.owner,
               repo: context.repo.repo,
               workflow_id: 'publish.yml',
-              ref: tag,             // run publish.yml from the tagged commit
-              inputs: { tag },      // pub.dev matches this against tag pattern
+              ref: tag,             // pub.dev matches this ref against the tag pattern
+              inputs: { tag },
             });

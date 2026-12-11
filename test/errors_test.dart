@@ -15,6 +15,7 @@ void main() {
     ('internal_server_error', InternalServerErrorException),
     ('missing_challenge_token', MissingChallengeTokenException),
     ('invalid_challenge_token', InvalidChallengeTokenException),
+    ('invalid_device_proof', InvalidDeviceProofException),
     ('expired_challenge_token', ExpiredChallengeTokenException),
     ('token_reused', TokenReusedException),
     ('invalid_otp_code', InvalidOTPCodeException),
@@ -34,6 +35,7 @@ void main() {
     ('passkey_step_unavailable', PasskeyStepUnavailableException),
     ('passkey_not_supported', PasskeyNotSupportedException),
     ('passkey_already_registered', PasskeyAlreadyRegisteredException),
+    ('crypto_failure', CryptoFailureException),
     ('network', NetworkException),
     ('cancelled', CancelledException),
   ];
