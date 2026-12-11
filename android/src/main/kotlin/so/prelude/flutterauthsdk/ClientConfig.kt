@@ -50,10 +50,8 @@ internal data class ClientConfig(
             }
             // `timeoutSeconds` arrives as either Double or Int.
             val timeoutSecs = (raw["timeoutSeconds"] as? Number)?.toDouble() ?: 10.0
-            // `allowInsecureTLS` is intentionally not threaded
-            // through: the native Android client doesn't expose a
-            // hook for it. Local-development trust overrides belong
-            // in the consuming app's `network_security_config.xml`.
+            // `allowInsecureTLS` is not threaded through: the native client has
+            // no hook; use the app's `network_security_config.xml`.
             return ClientConfig(
                 baseUrl = baseUrl,
                 hostOverride = raw["hostOverride"] as? String,

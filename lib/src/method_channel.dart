@@ -21,10 +21,8 @@ class MethodChannelPreludeAuthClient extends PreludeAuthClientPlatform {
   @visibleForTesting
   final methodChannel = const MethodChannel('prelude_so_flutter_auth_sdk');
 
-  /// Wrap one channel invocation with a single error-translation
-  /// hop so every public method shares the same code path. The
-  /// platform-side codes (`unauthorized`, `invalid_otp_code`, …)
-  /// match [PreludeAuthException.fromPlatformException].
+  /// Translates platform error codes (`unauthorized`, `invalid_otp_code`, …)
+  /// via [PreludeAuthException.fromPlatformException].
   Future<T?> _invoke<T>(String method, [Map<String, Object?>? args]) async {
     try {
       return await methodChannel.invokeMethod<T>(method, args);
@@ -33,13 +31,9 @@ class MethodChannelPreludeAuthClient extends PreludeAuthClientPlatform {
     }
   }
 
-  /// Convenience for routes that always return a structured map.
-  ///
-  /// A null reply here is a Dart↔native contract violation, not an
-  /// Auth-API failure (the native plugin either returns the
-  /// encoded value or surfaces a `PlatformException`). It surfaces
-  /// as a [StateError] so consumers catching [PreludeAuthException]
-  /// don't accidentally swallow it.
+  /// For routes that always return a structured map. A null reply is a
+  /// Dart↔native contract violation, surfaced as a [StateError] so
+  /// consumers catching [PreludeAuthException] don't swallow it.
   Future<Map<Object?, Object?>> _invokeMap(
     String method,
     Map<String, Object?> args,
@@ -188,10 +182,8 @@ class MethodChannelPreludeAuthClient extends PreludeAuthClientPlatform {
     required ClientConfig config,
     required InitiateOAuthLoginOptions options,
   }) async {
-    // Native side always returns a non-null URL string; a null
-    // reply is a bridge contract violation, not an Auth-API
-    // failure. Surface as StateError so it isn't swallowed as a
-    // PreludeAuthException.
+    // A null reply is a bridge contract violation; StateError so it isn't
+    // swallowed as a PreludeAuthException.
     final raw = await _invoke<String>('initiateOAuthLogin', {
       ..._baseArgs(handle, config),
       'options': options.toJson(),
@@ -225,10 +217,8 @@ class MethodChannelPreludeAuthClient extends PreludeAuthClientPlatform {
     required OAuthEmailChallenge challenge,
     required String code,
   }) async {
-    // Only the [challengeID] travels over the channel; the
-    // verification token lives in the native plugin's per-handle
-    // cache. The bridge resolves it via [challengeID] before
-    // firing /otp/check.
+    // Only [challengeID] crosses the channel; the verification token stays
+    // in the native per-handle cache.
     final raw = await _invokeMap('checkOAuthEmailOTP', {
       ..._baseArgs(handle, config),
       'challengeID': challenge.challengeID,
@@ -260,6 +250,14 @@ class MethodChannelPreludeAuthClient extends PreludeAuthClientPlatform {
     required ClientConfig config,
   }) async {
     await _invoke<void>('invalidateSession', _baseArgs(handle, config));
+  }
+
+  @override
+  Future<void> resetDeviceKey({
+    required String handle,
+    required ClientConfig config,
+  }) async {
+    await _invoke<void>('resetDeviceKey', _baseArgs(handle, config));
   }
 
   @override

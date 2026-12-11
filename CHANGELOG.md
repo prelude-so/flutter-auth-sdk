@@ -4,6 +4,42 @@ Notable changes to the Prelude Flutter Auth SDK.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.8.0] - 2026-12-10
+
+### Added
+- Device key. Sign-in and step-up now send a proof signed by a
+  hardware-backed key of the app install (Secure Enclave on iOS,
+  Android Keystore on Android), with no app code change. Your backend
+  gets its ID as `device_key_id`. Declare "Device ID" in your App
+  Store privacy label and "Device or other IDs" in your Google Play
+  Data safety form.
+- `client.resetDeviceKey()` deletes the device key, so the next
+  sign-in creates a new one. `logout()` keeps the key.
+- `InvalidDeviceProofException` (`invalid_device_proof`): a step-up on
+  a session that was signed in with a deleted or lost device key. Sign
+  the user in again.
+- `CryptoFailureException` (`crypto_failure`): a failure of the
+  Android Keystore. It was a `PreludeAuthGenericException` before.
+  A `switch` over `PreludeAuthException` with no default needs a case
+  for it and for `InvalidDeviceProofException`.
+
+### Changed
+- On Android, the SDK offers the post-quantum TLS key exchange
+  `X25519MLKEM768` when the phone's system TLS module supports it.
+- Signals at login go through the native SDKs' signals adapters on
+  both platforms. The separate Android signals SDK pin is removed, and
+  iOS includes the Prelude signals SDK 0.6.1.
+- Pins the Apple Auth SDK to 0.10.1 and the Android Auth SDK to
+  0.10.2. Android gains `androidx.lifecycle:lifecycle-process` as a
+  runtime dependency.
+
+### Fixed
+- `registerPasskey` and `deletePasskey` no longer throw when the
+  change succeeded on the server but the follow-up session refresh
+  failed.
+- Concurrent 401s on protected calls cost one session refresh instead
+  of several.
+
 ## [0.7.0] - 2026-09-25
 
 ### Added

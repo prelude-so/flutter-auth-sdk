@@ -84,6 +84,21 @@ void main() {
     });
   });
 
+  group('resetDeviceKey', () {
+    test('bridges to the platform', () async {
+      final client = PreludeAuthClient(endpoint: const Endpoint.custom('https://x'));
+      await client.resetDeviceKey();
+      expect(fake.calls.map((c) => c.method), ['resetDeviceKey']);
+    });
+
+    test('throws StateError after dispose without hitting the platform', () async {
+      final client = PreludeAuthClient(endpoint: const Endpoint.custom('https://x'));
+      await client.dispose();
+      expect(() => client.resetDeviceKey(), throwsStateError);
+      expect(fake.calls.where((c) => c.method == 'resetDeviceKey'), isEmpty);
+    });
+  });
+
   group('changePassword', () {
     test('forwards a RedactedString unchanged', () async {
       final client = PreludeAuthClient(endpoint: const Endpoint.custom('https://x'));
@@ -583,6 +598,14 @@ class _RecordingPlatform extends PreludeAuthClientPlatform
     required ClientConfig config,
   }) async {
     _record('invalidateSession', handle: handle);
+  }
+
+  @override
+  Future<void> resetDeviceKey({
+    required String handle,
+    required ClientConfig config,
+  }) async {
+    _record('resetDeviceKey', handle: handle);
   }
 
   /// Used by [listSessions] tests.

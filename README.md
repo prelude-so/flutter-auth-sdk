@@ -8,7 +8,7 @@ It is provided as a regular Flutter plugin that you can add as a dependency in y
 
 ```yaml
 dependencies:
-  prelude_flutter_auth_sdk: ^0.7.0
+  prelude_flutter_auth_sdk: ^0.8.0
 ```
 
 ```bash
@@ -264,7 +264,7 @@ iOS — add `PreludeSDKKey` to `ios/Runner/Info.plist`:
 
 ```xml
 <key>PreludeSDKKey</key>
-<string>sdk_ios_XXXXXXXXXXXXXXXX</string>
+<string>sdk_XXXXXXXXXXXXXXXX</string>
 ```
 
 Android — add a `<meta-data>` entry inside `<application>` in `android/app/src/main/AndroidManifest.xml`:
@@ -272,7 +272,7 @@ Android — add a `<meta-data>` entry inside `<application>` in `android/app/src
 ```xml
 <meta-data
     android:name="so.prelude.sdk_key"
-    android:value="sdk_android_XXXXXXXXXXXXXXXX" />
+    android:value="sdk_XXXXXXXXXXXXXXXX" />
 ```
 
 For runtime-fetched configuration (CI, white-label apps), `signalsKeyOverride` on the constructor wins over the manifest:

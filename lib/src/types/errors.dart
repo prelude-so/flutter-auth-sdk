@@ -40,6 +40,8 @@ sealed class PreludeAuthException implements Exception {
         return MissingChallengeTokenException(message);
       case 'invalid_challenge_token':
         return InvalidChallengeTokenException(message);
+      case 'invalid_device_proof':
+        return InvalidDeviceProofException(message);
       case 'expired_challenge_token':
         return ExpiredChallengeTokenException(message);
       case 'token_reused':
@@ -78,6 +80,8 @@ sealed class PreludeAuthException implements Exception {
         return PasskeyNotSupportedException(message);
       case 'passkey_already_registered':
         return PasskeyAlreadyRegisteredException(message);
+      case 'crypto_failure':
+        return CryptoFailureException(message);
       case 'network':
         return NetworkException(message);
       case 'cancelled':
@@ -121,6 +125,15 @@ class InvalidChallengeTokenException extends PreludeAuthException {
   const InvalidChallengeTokenException(super.message);
   @override
   String get code => 'invalid_challenge_token';
+}
+
+/// A step-up was refused because the device proof did not match the
+/// device key of the session: the key was reset or lost after
+/// sign-in. A retry gets the same answer; sign the user in again.
+class InvalidDeviceProofException extends PreludeAuthException {
+  const InvalidDeviceProofException(super.message);
+  @override
+  String get code => 'invalid_device_proof';
 }
 
 /// Step-up challenge token exceeded its TTL. Recover via
@@ -272,6 +285,14 @@ class PasskeyAlreadyRegisteredException extends PreludeAuthException {
   const PasskeyAlreadyRegisteredException(super.message);
   @override
   String get code => 'passkey_already_registered';
+}
+
+/// A local key store failure on the device (Android Keystore). Not
+/// retryable. Currently sent by the Android native SDK only.
+class CryptoFailureException extends PreludeAuthException {
+  const CryptoFailureException(super.message);
+  @override
+  String get code => 'crypto_failure';
 }
 
 /// Transport / TLS / DNS failure.

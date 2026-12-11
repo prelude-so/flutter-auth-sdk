@@ -15,16 +15,13 @@ import 'types/user.dart';
 
 /// Client for the Prelude Auth API on Flutter.
 ///
-/// Each Dart instance owns a distinct logical session: the SDK
-/// stamps an opaque handle at construction time and forwards it
-/// with every method call. The native plugin lazily creates one
-/// auth client per handle on first use and reuses it,
-/// so per-instance state — DPoP keys, refresh tokens,
-/// access-token caches — stays stable across calls.
+/// Each Dart instance owns a distinct logical session: the SDK stamps an
+/// opaque handle at construction and forwards it with every call. The
+/// native plugin creates one auth client per handle, so DPoP keys,
+/// refresh tokens and access-token caches stay stable across calls.
 ///
-/// Call [dispose] when you're done with an instance so the native
-/// client can be released. Forgetting to dispose leaks the native
-/// client until the process exits; nothing else breaks.
+/// Call [dispose] when done so the native client is released; otherwise
+/// it leaks until the process exits.
 class PreludeAuthClient {
   /// Creates an auth client.
   ///
@@ -46,14 +43,13 @@ class PreludeAuthClient {
   /// server cert. Local development only — never ship `true`.
   ///
   /// [signalsKeyOverride] forces a specific Prelude signals SDK
-  /// key for this client, bypassing the platform manifest. The
-  /// default path is to leave this `null` and configure the key
-  /// per-platform: `PreludeSDKKey` in `Info.plist` on iOS,
+  /// key for this client, bypassing the platform manifest. Prefer
+  /// leaving it `null` and setting the key per platform
+  /// (`PreludeSDKKey` in `Info.plist` on iOS,
   /// `<meta-data android:name="so.prelude.sdk_key">` in
-  /// `AndroidManifest.xml` on Android — that way the iOS key
-  /// can't ship in an Android build, and vice versa. The override
-  /// is for runtime-fetched config (CI, white-label) where a
-  /// Dart-side string is genuinely the right shape.
+  /// `AndroidManifest.xml` on Android), so one platform's key can't
+  /// ship in the other's build. The override is for runtime-fetched
+  /// config.
   PreludeAuthClient({
     Endpoint endpoint = Endpoint.defaultEndpoint,
     String? hostOverride,
@@ -379,15 +375,23 @@ class PreludeAuthClient {
     return _platform.invalidateSession(handle: _handle, config: _config);
   }
 
+  /// Delete the device key of this app install. The next sign-in
+  /// creates a new key, with a new `device_key_id`. [logout] keeps the
+  /// key. A step-up on a session signed in with the old key fails
+  /// with [InvalidDeviceProofException] until the user signs in again.
+  Future<void> resetDeviceKey() {
+    _ensureNotDisposed();
+    return _platform.resetDeviceKey(handle: _handle, config: _config);
+  }
+
   // ------------------------------------------------------------
   // Manage sessions (list / revoke)
   // ------------------------------------------------------------
 
   /// Fetch a page of active sessions for the authenticated user.
   /// Both [PreludeListSessionsOptions.limit] and
-  /// [PreludeListSessionsOptions.offset] are optional — the server
-  /// applies its own defaults when absent so a default change lands
-  /// without a client release.
+  /// [PreludeListSessionsOptions.offset] are optional; the server
+  /// applies its own defaults when absent.
   Future<PreludeListSessionsResponse> listSessions([
     PreludeListSessionsOptions? options,
   ]) {
@@ -424,9 +428,8 @@ class PreludeAuthClient {
   /// pass it to [sendStepUpOTP] to trigger code delivery, then to
   /// [submitStepUpOTP] together with the OTP code.
   ///
-  /// This call never fires `POST /otp` itself, so callers driving
-  /// a "resend code" button or a multi-screen UI keep full control
-  /// over delivery timing.
+  /// This call never fires `POST /otp` itself; the caller controls
+  /// delivery timing via [sendStepUpOTP].
   ///
   /// [metadata] is forwarded verbatim to the server's step-up audit
   /// hook. Server caps apply (max 5 keys, 12-char keys, 32-char
@@ -445,9 +448,7 @@ class PreludeAuthClient {
   }
 
   /// Most recent in-flight step-up challenge for this client, or
-  /// `null` if none. Mirrors the native accessor — useful for UIs
-  /// that resume a step-up flow across screens without threading
-  /// the [StepUpChallenge] handle through their state.
+  /// `null` if none. Mirrors the native accessor.
   Future<StepUpChallenge?> getActiveStepUp() {
     _ensureNotDisposed();
     return _platform.getActiveStepUp(handle: _handle, config: _config);
@@ -635,18 +636,14 @@ class PreludeAuthClient {
   }
 }
 
-/// Unicode general-category regexes used by [PreludeAuthClient.validate].
-/// Compiled once at module load — the engine treats `\p{...}` with the
-/// `unicode` flag as ECMAScript's Unicode property escapes, matching
-/// iOS's `Unicode.Scalar.Properties.generalCategory` arms exactly.
+/// Unicode general-category regexes used by [PreludeAuthClient.validate];
+/// they match iOS's `Unicode.Scalar.Properties.generalCategory` arms.
 final _upperRegex = RegExp(r'\p{Lu}', unicode: true);
 final _lowerRegex = RegExp(r'\p{Ll}', unicode: true);
 final _digitRegex = RegExp(r'\p{Nd}', unicode: true);
 
-/// Time-prefixed lower-hex handle. The microsecond prefix keeps
-/// ordering stable for log diff-ing; the random tail prevents
-/// collisions when two instances are constructed in the same
-/// microsecond. We avoid pulling a `uuid` dep for one ID.
+/// Time-prefixed lower-hex handle; the random tail prevents collisions
+/// between instances built in the same microsecond.
 final _random = Random.secure();
 
 String _newHandle() {

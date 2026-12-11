@@ -117,11 +117,8 @@ class OAuthOtpRequired extends FinalizeOAuthLoginResult {
 /// [PreludeAuthClient.checkOAuthEmailOTP].
 ///
 /// The verification token stays on the native side, keyed by
-/// [challengeID] in a per-client cache; only [challengeID] travels
-/// over the channel, so a Dart-side log or debugger never observes
-/// the bearer credential. Consumers receive a handle from the SDK
-/// and pass it back unchanged — the constructor is library-private,
-/// so instances can't be forged from Dart.
+/// [challengeID]; only [challengeID] crosses the channel. Pass the
+/// handle back unchanged; the constructor is library-private.
 class OAuthEmailChallenge {
   const OAuthEmailChallenge._(this.challengeID);
 

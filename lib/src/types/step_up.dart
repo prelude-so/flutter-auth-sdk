@@ -28,15 +28,9 @@ enum StepUpStatus {
 /// [PreludeAuthClient.submitStepUpOTP].
 ///
 /// The challenge token + expiry stay on the native side, keyed by
-/// [challengeID] in a per-client cache. Only [challengeID] travels
-/// over the channel when the consumer hands the challenge back to
-/// [PreludeAuthClient.submitStepUpOTP] — the bridge looks up
-/// the cached token, so a Dart-side log or debugger can never
-/// observe the bearer credential.
-///
-/// Consumers receive a [StepUpChallenge] from the SDK and pass it
-/// back unchanged. The constructor is library-private; instances
-/// can't be forged from Dart.
+/// [challengeID]; only [challengeID] crosses the channel, so a Dart-side
+/// log or debugger never observes the bearer credential. Pass the
+/// handle back unchanged; the constructor is library-private.
 class StepUpChallenge {
   const StepUpChallenge._({
     required this.status,

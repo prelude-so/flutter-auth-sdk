@@ -5,8 +5,7 @@ library;
 /// Form factor reported by the server for an active session.
 ///
 /// Unknown values from a future server fold into [unknown] rather
-/// than throwing — same defensive shape as the rest of the public
-/// surface, so an additive server change doesn't break older SDKs.
+/// than throwing.
 enum PreludeDeviceType {
   desktop('desktop'),
   mobile('mobile'),
@@ -27,9 +26,8 @@ enum PreludeDeviceType {
 
 /// One active session as reported by `GET /me/list`.
 ///
-/// Timestamps are surfaced as [DateTime] (always UTC). The native
-/// plugins encode them as ISO 8601 strings on the wire and the
-/// Dart side parses up-front, so UI code never has to.
+/// Timestamps are surfaced as [DateTime] (always UTC), parsed from
+/// ISO 8601 strings up-front.
 class PreludeSessionView {
   const PreludeSessionView({
     required this.id,
@@ -128,9 +126,7 @@ class PreludeSessionView {
 }
 
 /// Pagination knobs for [PreludeAuthClient.listSessions]. Both
-/// fields are nullable so the caller can defer to whatever default
-/// the server picks — a server-side default change lands without a
-/// client release.
+/// fields are nullable so the caller can defer to the server's default.
 class PreludeListSessionsOptions {
   // `assert` would be stripped in release builds; throw explicitly so
   // a programmer error (negative paging) surfaces consistently across
@@ -286,10 +282,8 @@ class _RevokeSession extends PreludeRevokeTarget {
   String toString() => 'PreludeRevokeTarget.session($sessionID)';
 }
 
-/// Strict ISO 8601 → UTC [DateTime]. Surfaces a malformed timestamp
-/// as a structured [ArgumentError] tagged with [field], so a server
-/// contract drift on a single field is actionable instead of a silent
-/// `null` from [DateTime.tryParse].
+/// Strict ISO 8601 → UTC [DateTime]. A malformed timestamp throws an
+/// [ArgumentError] tagged with [field], not a silent `null`.
 DateTime _parseTimestamp(Object? value, String field) {
   if (value is! String) {
     throw ArgumentError.value(
