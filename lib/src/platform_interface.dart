@@ -266,6 +266,31 @@ abstract class PreludeAuthClientPlatform extends PlatformInterface {
     required String handle,
     required ClientConfig config,
   });
+
+  // ------------------------------------------------------------
+  // Signals
+  // ------------------------------------------------------------
+
+  /// Dispatch the device signals to Prelude and return the
+  /// Dispatch ID, or `null` when no signals SDK key is configured.
+  /// Needs no client handle: signals are per app, not per session.
+  ///
+  /// Not abstract so existing subclasses keep compiling.
+  Future<String?> dispatchSignals({String? signalsKeyOverride}) {
+    throw UnimplementedError('dispatchSignals() has not been implemented.');
+  }
+
+  /// Run Prelude silent verification against [requestUrl] and return
+  /// the code to check on the backend.
+  ///
+  /// Not abstract so existing subclasses keep compiling.
+  Future<String> verifySilent({
+    required String requestUrl,
+    String? signalsKeyOverride,
+    Duration timeout = const Duration(seconds: 20),
+  }) {
+    throw UnimplementedError('verifySilent() has not been implemented.');
+  }
 }
 
 /// Snapshot of the [PreludeAuthClient] constructor args, sent with every

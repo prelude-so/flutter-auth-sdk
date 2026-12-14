@@ -4,6 +4,17 @@ Notable changes to the Prelude Flutter Auth SDK.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- `PreludeSignals.dispatch({signalsKeyOverride})` sends the device signals outside any auth flow and returns the Dispatch ID, or `null` when no signals SDK key is configured. Use it when your own backend sends the OTP: forward the ID with that request.
+- `PreludeSignals.verifySilent(requestUrl, {signalsKeyOverride, timeout})` runs Prelude silent verification over cellular and returns the code to check on your backend. Signals dispatched by `PreludeSignals.dispatch` declare silent verification as implemented, so Prelude can pick it for the verification.
+- `verifySilent` fails at once with `NoCellularNetworkException` (`no_cellular`) when the device has no mobile data, instead of waiting for its timeout: iOS checks for a cellular path, Android for a ready SIM with mobile data on.
+
+### Changed
+- Android: the plugin compiles against the signals SDK (`so.prelude.android:sdk` 0.6.2, the version auth-sdk 0.10.2 brings at runtime).
+- iOS: the Swift package declares `apple-sdk` 0.6.1 (the version `apple-auth-sdk` 0.10.1 resolves) so the plugin can call `Prelude` directly.
+
 ## [0.8.1] - 2026-12-11
 
 ### Fixed

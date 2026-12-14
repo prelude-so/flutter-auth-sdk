@@ -482,4 +482,28 @@ class MethodChannelPreludeAuthClient extends PreludeAuthClientPlatform {
         ? null
         : DateTime.fromMillisecondsSinceEpoch(unix * 1000, isUtc: true);
   }
+
+  @override
+  Future<String?> dispatchSignals({String? signalsKeyOverride}) {
+    return _invoke<String>('dispatchSignals', {
+      'signalsKeyOverride': signalsKeyOverride,
+    });
+  }
+
+  @override
+  Future<String> verifySilent({
+    required String requestUrl,
+    String? signalsKeyOverride,
+    Duration timeout = const Duration(seconds: 20),
+  }) async {
+    final code = await _invoke<String>('verifySilent', {
+      'requestUrl': requestUrl,
+      'signalsKeyOverride': signalsKeyOverride,
+      'timeoutMs': timeout.inMilliseconds,
+    });
+    if (code == null) {
+      throw StateError('verifySilent returned no code');
+    }
+    return code;
+  }
 }

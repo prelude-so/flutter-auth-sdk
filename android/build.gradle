@@ -69,6 +69,10 @@ android {
                     ?: System.getenv("PRELUDE_ANDROID_AUTH_SDK_VERSION")
                     ?: preludeAuthSdkVersion)
         )
+        // The auth SDK brings the signals SDK only at runtime; the
+        // plugin compiles against it for `dispatchSignals` and
+        // `verifySilent`. Keep equal to the version auth-sdk pulls in.
+        implementation("so.prelude.android:sdk:0.6.2")
     }
 
     testOptions {

@@ -18,6 +18,10 @@ let package = Package(
     ],
     dependencies: [
         .package(url: "https://github.com/prelude-so/apple-auth-sdk", exact: "0.10.1"),
+        // Same version apple-auth-sdk 0.10.1 resolves. Declared directly
+        // so the plugin can call `Prelude` for dispatch and silent
+        // verification. Keep equal to the podspec's apple_sdk_version.
+        .package(url: "https://github.com/prelude-so/apple-sdk.git", exact: "0.6.1"),
     ],
     targets: [
         .target(
@@ -25,6 +29,7 @@ let package = Package(
             dependencies: [
                 .product(name: "PreludeAuth", package: "apple-auth-sdk"),
                 .product(name: "PreludeAuthSocial", package: "apple-auth-sdk"),
+                .product(name: "Prelude", package: "apple-sdk"),
             ],
             resources: [
                 .process("PrivacyInfo.xcprivacy"),
